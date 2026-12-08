@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Аналитика{% endblock %}</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#1d2330;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--good:#15803d;--bad:#b91c1c;--warn:#b45309}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+header{background:#111827;color:#fff;padding:10px 24px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+header a{color:#d1d5db}header a.active,header a:hover{color:#fff}
+header .brand{font-weight:700;color:#fff;margin-right:12px}
+header .right{margin-left:auto}
+main{padding:20px 24px;max-width:1400px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}
+.muted{color:var(--muted)}.small{font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.grid{display:grid;gap:12px}.kpis{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.kpi .label{color:var(--muted);font-size:12px}.kpi .value{font-size:22px;font-weight:600;margin-top:4px}
+.delta{font-size:12px}.up{color:var(--good)}.down{color:var(--bad)}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:12px;color:var(--muted);font-weight:600;background:#fafafa;position:sticky;top:0}
+td:first-child,th:first-child{text-align:left;white-space:normal}
+.scroll{overflow-x:auto}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 16px}
+.pill{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--text)}
+.pill.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+input,select,textarea{font:inherit;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff}
+button,.btn{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;display:inline-block}
+.btn.secondary,button.secondary{background:#fff;color:var(--accent)}
+button.danger{background:#fff;color:var(--bad);border-color:#fca5a5}
+.flash{padding:10px 14px;border-radius:8px;margin-bottom:16px;background:#ecfdf5;border:1px solid #a7f3d0}
+.flash.error{background:#fef2f2;border-color:#fecaca}
+pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;overflow:auto;font-size:12px}
+.badge{font-size:11px;padding:2px 7px;border-radius:999px;background:#eef2ff;color:#3730a3}
+.badge.sale{background:#dcfce7;color:#166534}.badge.rejected{background:#fee2e2;color:#991b1b}.badge.qualified{background:#fef3c7;color:#92400e}
+.row{display:flex;gap:16px;flex-wrap:wrap}.row>*{flex:1 1 380px}
+form.inline{display:inline-flex;gap:6px;align-items:center;margin:0}
+label{display:block;margin:8px 0 4px;font-size:12px;color:var(--muted)}
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+{% if request.session.get('auth') %}
+<header>
+  <a class="brand" href="/">📊 Аналитика</a>
+  {% if project %}
+  <strong>{{ project.name }}</strong>
+  <a href="/p/{{ project.id }}" class="{{ 'active' if nav == 'dash' }}">Дашборд</a>
+  <a href="/p/{{ project.id }}/leads" class="{{ 'active' if nav == 'leads' }}">Заявки и продажи</a>
+  <a href="/p/{{ project.id }}/settings" class="{{ 'active' if nav == 'settings' }}">Настройки</a>
+  {% endif %}
+  <a class="right" href="/logout">Выйти</a>
+</header>
+{% endif %}
+<main>
+{% if flash %}<div class="flash {{ flash.kind }}">{{ flash.text }}</div>{% endif %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

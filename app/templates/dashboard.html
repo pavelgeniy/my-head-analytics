@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% set nav = 'dash' %}
+{% block head %}<script src="/static/chart.umd.js"></script>{% endblock %}
+{% macro kpi(label, cur, prev, fmt='num', invert=false) %}
+<div class="card kpi">
+  <div class="label">{{ label }}</div>
+  <div class="value">{% if fmt == 'money' %}{{ cur|money(project.currency) }}{% elif fmt == 'pct' %}{{ cur|pct }}{% elif fmt == 'x' %}{{ '%.2f'|format(cur) if cur is not none else '—' }}{% else %}{{ cur|num }}{% endif %}</div>
+  {% set d = change_pct(cur, prev) %}
+  {% if d is not none %}
+  <div class="delta {{ ('down' if d > 0 else 'up') if invert else ('up' if d > 0 else 'down') }}">{{ '+' if d > 0 }}{{ '%.0f'|format(d) }}% к прошлому периоду</div>
+  {% else %}<div class="delta muted">&nbsp;</div>{% endif %}
+</div>
+{% endmacro %}
+{% block content %}
+<h1>{{ project.name }}</h1>
+<p class="muted">{{ rep.start.strftime('%d.%m.%Y') }} — {{ rep.end.strftime('%d.%m.%Y') }} · сравнение с таким же периодом до этого</p>
+{% include "_period.html" %}
+
+{% if not accounts %}
+<div class="flash error">Google Ads ещё не подключён. <a href="/p/{{ project.id }}/settings#ads">Подключить</a></div>
+{% else %}
+{% for a in accounts if a.last_error %}
+<div class="flash error">Кабинет {{ a.name or a.customer_id }}: ошибка загрузки — {{ a.last_error[:200] }}</div>
+{% endfor %}
+{% endif %}
+
+{% set t = rep.totals %}{% set p = rep.prev %}
+<div class="grid kpis">
+  {{ kpi('Расход Google Ads', t.spend, p.spend, 'money', true) }}
+  {{ kpi('Клики', t.clicks, p.clicks) }}
+  {{ kpi('CTR', t.ctr, p.ctr, 'pct') }}
+  {{ kpi('Цена клика', t.cpc, p.cpc, 'money', true) }}
+  {{ kpi('Заявки из Google Ads', t.google_leads, p.google_leads) }}
+  {{ kpi('Цена заявки', t.cpl, p.cpl, 'money', true) }}
+  {{ kpi('Конверсия клик → заявка', t.conv_rate, p.conv_rate, 'pct') }}
+  {{ kpi('Звонки и мессенджеры', t.contacts, p.contacts) }}
+  {{ kpi('Все заявки (все каналы)', t.leads, p.leads) }}
+  {{ kpi('Продажи из Google Ads', t.google_sales, p.google_sales) }}
+  {{ kpi('Выручка из Google Ads', t.google_revenue, p.google_revenue, 'money') }}
+  {{ kpi('ROAS (выручка / расход)', t.roas, p.roas, 'x') }}
+</div>
+
+<div class="card">
+  <h2>По дням</h2>
+  <div style="height:280px"><canvas id="daily"></canvas></div>
+</div>
+
+<div class="card scroll">
+  <h2>Кампании Google Ads</h2>
+  <table>
+    <tr><th>Кампания</th><th>Расход</th><th>Показы</th><th>Клики</th><th>CTR</th><th>Цена клика</th><th>Заявки</th><th>Конв.</th><th>Цена заявки</th><th>Звонки/мес.</th><th>Продажи</th><th>Выручка</th><th>ROAS</th></tr>
+    {% for r in rep.campaigns %}
+    <tr>
+      <td>{{ r.name }}</td><td>{{ r.spend|money }}</td><td>{{ r.impressions|num }}</td><td>{{ r.clicks|num }}</td>
+      <td>{{ r.ctr|pct }}</td><td>{{ r.cpc|money }}</td><td><b>{{ r.leads }}</b></td><td>{{ r.conv_rate|pct }}</td>
+      <td><b>{{ r.cpl|money }}</b></td><td>{{ r.contacts }}</td><td>{{ r.sales }}</td><td>{{ r.revenue|money }}</td>
+      <td>{{ '%.2f'|format(r.roas) if r.roas is not none else '—' }}</td>
+    </tr>
+    {% else %}<tr><td colspan="13" class="muted">Нет данных за период</td></tr>{% endfor %}
+  </table>
+  <p class="muted small">Суммы в валюте кабинета. «Кампания не определена» — заявка пришла с Google Ads, но кампанию пока не удалось найти (Google отдаёт клики с задержкой до нескольких часов).</p>
+</div>
+
+<div class="row">
+  <div class="card scroll">
+    <h2>Источники заявок</h2>
+    <table>
+      <tr><th>Канал</th><th>Заявки</th><th>Звонки/мес.</th><th>Продажи</th><th>Выручка</th><th>Цена заявки</th></tr>
+      {% for r in rep.channels %}
+      <tr><td>{{ r.name }}</td><td>{{ r.leads }}</td><td>{{ r.contacts }}</td><td>{{ r.sales }}</td><td>{{ r.revenue|money }}</td><td>{{ r.cpl|money }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">Заявок за период нет</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="card scroll">
+    <h2>Ключевые слова с заявками</h2>
+    <table>
+      <tr><th>Ключевое слово</th><th>Заявки</th><th>Звонки/мес.</th><th>Продажи</th></tr>
+      {% for r in rep.keywords %}
+      <tr><td>{{ r.name }}</td><td>{{ r.leads }}</td><td>{{ r.contacts }}</td><td>{{ r.sales }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">Пока нет данных</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+<p class="muted small">Посетители сайта за период: {{ t.visitors|num }}, просмотры: {{ t.pageviews|num }}.
+{% for a in accounts %}{% if a.last_synced_at %} Google Ads обновлён {{ a.last_synced_at|dt }}.{% endif %}{% endfor %}</p>
+
+<script>
+const D = {{ daily_json|safe }};
+new Chart(document.getElementById('daily'), {
+  data: {
+    labels: D.map(r => r.date.slice(8,10) + '.' + r.date.slice(5,7)),
+    datasets: [
+      {type:'bar', label:'Расход', data:D.map(r=>r.spend), yAxisID:'y', backgroundColor:'rgba(37,99,235,.35)'},
+      {type:'line', label:'Заявки из Google Ads', data:D.map(r=>r.google_leads), yAxisID:'y1', borderColor:'#15803d', tension:.25},
+      {type:'line', label:'Все заявки', data:D.map(r=>r.leads), yAxisID:'y1', borderColor:'#b45309', borderDash:[4,4], tension:.25}
+    ]
+  },
+  options: {maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+    scales:{y:{position:'left', title:{display:true,text:'Расход'}}, y1:{position:'right', grid:{drawOnChartArea:false}, beginAtZero:true, ticks:{precision:0}, title:{display:true,text:'Заявки'}}}}
+});
+</script>
+{% endblock %}

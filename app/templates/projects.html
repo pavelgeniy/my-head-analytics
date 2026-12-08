@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Мои проекты</h1>
+<p class="muted">{{ start.strftime('%d.%m.%Y') }} — {{ end.strftime('%d.%m.%Y') }}</p>
+{% include "_period.html" %}
+<div class="card scroll">
+<table>
+<tr><th>Проект</th><th>Расход</th><th>Клики</th><th>Заявки (Google Ads)</th><th>Все заявки</th><th>Звонки/мессенджеры</th><th>Цена заявки</th><th>Продажи</th><th>Выручка</th><th>ROAS</th></tr>
+{% for p, t in items %}
+<tr>
+  <td><a href="/p/{{ p.id }}?period={{ period }}">{{ p.name }}</a> <span class="muted small">{{ p.domain }}</span></td>
+  <td>{{ t.spend|money(p.currency) }}</td><td>{{ t.clicks|num }}</td><td>{{ t.google_leads }}</td><td>{{ t.leads }}</td>
+  <td>{{ t.contacts }}</td><td>{{ t.cpl|money(p.currency) }}</td><td>{{ t.sales }}</td><td>{{ t.revenue|money(p.currency) }}</td>
+  <td>{{ '%.2f'|format(t.roas) if t.roas is not none else '—' }}</td>
+</tr>
+{% else %}
+<tr><td colspan="10" class="muted">Проектов пока нет. Создайте первый ниже.</td></tr>
+{% endfor %}
+</table>
+</div>
+<div class="card" style="max-width:520px">
+  <h2>Новый проект</h2>
+  <form method="post" action="/projects">
+    <label>Название</label><input name="name" required placeholder="Два билета" style="width:100%">
+    <label>Домен сайта</label><input name="domain" placeholder="dvabileta.com.ua" style="width:100%">
+    <label>Валюта отчётов</label><input name="currency" value="UAH" style="width:100px">
+    <p><button type="submit">Создать</button></p>
+  </form>
+</div>
+{% endblock %}

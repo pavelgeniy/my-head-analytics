@@ -1,0 +1,9 @@
+<div class="toolbar">
+  {% for key, label in [('today','Сегодня'),('yesterday','Вчера'),('7','7 дней'),('30','30 дней'),('90','90 дней'),('month','Этот месяц'),('prev_month','Прошлый месяц'),('365','Год')] %}
+  <a class="pill {{ 'active' if period == key }}" href="?period={{ key }}{{ extra_qs|default('') }}">{{ label }}</a>
+  {% endfor %}
+  <form class="inline" method="get">
+    <input type="date" name="start" value="{{ start }}"> — <input type="date" name="end" value="{{ end }}">
+    <button class="secondary" type="submit">Показать</button>
+  </form>
+</div>

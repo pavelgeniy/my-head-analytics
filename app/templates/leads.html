@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% set nav = 'leads' %}
+{% block content %}
+<h1>Заявки и продажи</h1>
+<p class="muted">Отмечайте статус и сумму продажи, тогда в отчётах появятся выручка и ROAS по кампаниям.</p>
+{% set extra_qs = ('&channel=' ~ channel if channel else '') ~ ('&kind=' ~ kind if kind else '') ~ ('&status=' ~ status if status else '') %}
+{% include "_period.html" %}
+<form class="toolbar" method="get">
+  <input type="hidden" name="start" value="{{ start }}"><input type="hidden" name="end" value="{{ end }}">
+  <select name="channel"><option value="">Все каналы</option>{% for k, v in CHANNEL_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if channel == k }}>{{ v }}</option>{% endfor %}</select>
+  <select name="kind"><option value="">Все типы</option>{% for k, v in LEAD_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ v }}</option>{% endfor %}</select>
+  <select name="status"><option value="">Все статусы</option>{% for k, v in LEAD_STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="secondary">Фильтр</button>
+  <span class="muted">Найдено: {{ leads|length }}{% if leads|length == 500 %} (показаны первые 500){% endif %}</span>
+</form>
+<div class="card scroll">
+<table>
+  <tr><th>Дата</th><th style="text-align:left">Тип</th><th style="text-align:left">Контакт</th><th style="text-align:left">Источник</th><th style="text-align:left">Кампания / ключ</th><th style="text-align:left">Статус и сумма</th></tr>
+  {% for l in leads %}
+  <tr>
+    <td>{{ l.created_at|dt }}</td>
+    <td style="text-align:left">{{ LEAD_KINDS.get(l.kind, l.kind) }}</td>
+    <td style="text-align:left">{{ l.name }} {{ l.phone }} {{ l.email }}<div class="muted small">{{ l.note }}</div></td>
+    <td style="text-align:left">{{ CHANNEL_NAMES.get(l.channel, l.channel) }}<div class="muted small">{{ l.source }}{{ ' / ' ~ l.medium if l.medium }}</div></td>
+    <td style="text-align:left">{{ l.campaign_name or (l.utm_campaign if l.channel == 'google_ads') }}<div class="muted small">{{ l.keyword or l.utm_term }}</div></td>
+    <td style="text-align:left">
+      <form class="inline" method="post" action="/p/{{ project.id }}/leads/{{ l.id }}">
+        <select name="status">{% for k, v in LEAD_STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if l.status == k }}>{{ v }}</option>{% endfor %}</select>
+        <input name="value" value="{{ ('%.0f'|format(l.value)) if l.value else '' }}" placeholder="сумма" style="width:90px">
+        <button class="secondary">OK</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">Заявок нет</td></tr>{% endfor %}
+</table>
+</div>
+<div class="card" style="max-width:620px">
+  <h2>Добавить вручную (например, продажа по телефону)</h2>
+  <form method="post" action="/p/{{ project.id }}/leads">
+    <div class="row">
+      <div><label>Имя</label><input name="name" style="width:100%"></div>
+      <div><label>Телефон</label><input name="phone" style="width:100%"></div>
+    </div>
+    <div class="row">
+      <div><label>Канал</label><select name="channel" style="width:100%">{% for k, v in CHANNEL_NAMES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div><label>ID кампании Google Ads (если знаете)</label><input name="campaign_id" style="width:100%"></div>
+    </div>
+    <div class="row">
+      <div><label>Статус</label><select name="status" style="width:100%">{% for k, v in LEAD_STATUSES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div><label>Сумма продажи</label><input name="value" style="width:100%"></div>
+    </div>
+    <label>Комментарий</label><input name="note" style="width:100%">
+    <p><button>Добавить</button></p>
+  </form>
+</div>
+{% endblock %}

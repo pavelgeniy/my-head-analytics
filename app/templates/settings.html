@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% set nav = 'settings' %}
+{% block content %}
+<h1>Настройки: {{ project.name }}</h1>
+
+<div class="row">
+<div class="card">
+  <h2>Проект</h2>
+  <form method="post" action="/p/{{ project.id }}/settings">
+    <label>Название</label><input name="name" value="{{ project.name }}" style="width:100%">
+    <label>Домен сайта (без https://)</label><input name="domain" value="{{ project.domain }}" style="width:100%">
+    <label>Валюта отчётов</label><input name="currency" value="{{ project.currency }}" style="width:100px">
+    <label>Алерт в Telegram: расход за день без заявок из Google Ads, если потрачено больше (0 = выключено)</label>
+    <input name="alert_min_spend" value="{{ '%.0f'|format(project.alert_min_spend) }}" style="width:140px">
+    <p><button>Сохранить</button></p>
+  </form>
+</div>
+
+<div class="card" id="ads">
+  <h2>Google Ads</h2>
+  {% if not google_ready %}
+  <p class="flash error">Не настроен вход через Google: задайте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в .env (см. README).</p>
+  {% endif %}
+  {% if not dev_token %}
+  <p class="flash error">Не задан GOOGLE_ADS_DEVELOPER_TOKEN: без него Google Ads не отдаёт статистику (см. README).</p>
+  {% endif %}
+
+  <table>
+    <tr><th>Кабинет</th><th>Обновлён</th><th>Статус</th><th></th></tr>
+    {% for a in project.ad_accounts %}
+    <tr>
+      <td>{{ a.name or 'Без названия' }}<div class="muted small">{{ a.customer_id[:3] }}-{{ a.customer_id[3:6] }}-{{ a.customer_id[6:] }} {{ a.currency }}</div></td>
+      <td>{{ a.last_synced_at|dt or '—' }}</td>
+      <td>{% if a.last_error %}<span class="badge rejected" title="{{ a.last_error }}">ошибка</span>{% elif not a.enabled %}<span class="badge">выключен</span>{% else %}<span class="badge sale">работает</span>{% endif %}</td>
+      <td>
+        <form class="inline" method="post" action="/p/{{ project.id }}/accounts/{{ a.id }}/sync"><button class="secondary">Загрузить сейчас</button></form>
+        <form class="inline" method="post" action="/p/{{ project.id }}/accounts/{{ a.id }}/toggle"><button class="secondary">{{ 'Выключить' if a.enabled else 'Включить' }}</button></form>
+        <form class="inline" method="post" action="/p/{{ project.id }}/accounts/{{ a.id }}/delete" onsubmit="return confirm('Отключить кабинет и удалить его статистику?')"><button class="danger">×</button></form>
+      </td>
+    </tr>
+    {% if a.last_error %}<tr><td colspan="4" class="small" style="color:var(--bad);white-space:normal">{{ a.last_error[:400] }}</td></tr>{% endif %}
+    {% else %}
+    <tr><td colspan="4" class="muted">Кабинеты не подключены</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2 style="margin-top:16px">Подключить кабинет</h2>
+  <p><a class="btn secondary" href="/google/connect?project_id={{ project.id }}">Войти через Google</a>
+  <span class="muted small">Доступ только на чтение статистики, мы ничего не меняем в рекламе.</span></p>
+  {% if connections %}
+  <form method="post" action="/p/{{ project.id }}/discover" class="inline">
+    <select name="connection_id">{% for c in connections %}<option value="{{ c.id }}">{{ c.email or ('Google #' ~ c.id) }}</option>{% endfor %}</select>
+    <button class="secondary">Показать мои кабинеты</button>
+  </form>
+  {% if discovered %}
+  <table style="margin-top:12px">
+    <tr><th>Найденный кабинет</th><th></th></tr>
+    {% for acc in discovered.accounts %}
+    <tr><td>{{ acc.name }} <span class="muted small">{{ acc.id }} {{ acc.currency }}</span></td>
+      <td><form class="inline" method="post" action="/p/{{ project.id }}/accounts">
+        <input type="hidden" name="connection_id" value="{{ discovered.connection_id }}">
+        <input type="hidden" name="customer_id" value="{{ acc.id }}"><input type="hidden" name="name" value="{{ acc.name }}">
+        <input type="hidden" name="currency" value="{{ acc.currency }}"><input type="hidden" name="manager_id" value="{{ acc.manager_id }}">
+        <button>Добавить</button></form></td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <details style="margin-top:12px"><summary class="muted">Добавить по ID вручную</summary>
+    <form method="post" action="/p/{{ project.id }}/accounts">
+      <label>Google-аккаунт</label><select name="connection_id">{% for c in connections %}<option value="{{ c.id }}">{{ c.email or ('Google #' ~ c.id) }}</option>{% endfor %}</select>
+      <label>ID кабинета</label><input name="customer_id" placeholder="570-353-8917">
+      <label>ID управляющего аккаунта (MCC), если кабинет под ним</label><input name="manager_id" placeholder="необязательно">
+      <label>Название</label><input name="name">
+      <p><button>Добавить</button></p>
+    </form>
+  </details>
+  {% endif %}
+</div>
+</div>
+
+<div class="card">
+  <h2>Код отслеживания для Google Tag Manager</h2>
+  <ol>
+    <li>Откройте <a href="https://tagmanager.google.com" target="_blank" rel="noopener">Google Tag Manager</a> → ваш контейнер → «Теги» → «Создать».</li>
+    <li>Тип тега: «Пользовательский HTML». Вставьте код ниже.</li>
+    <li>Триггер: «All Pages» (Все страницы). Сохраните и нажмите «Отправить» (Submit), чтобы опубликовать.</li>
+  </ol>
+<pre>{{ snippet }}</pre>
+  <p>Код сам запоминает клик из Google Ads (gclid и UTM-метки) на 90 дней и отправляет:</p>
+  <ul>
+    <li>заявки со всех форм, где есть телефон или email;</li>
+    <li>клики по телефону, Telegram, Viber и WhatsApp;</li>
+    <li>бронирования и продажи, если на странице «Спасибо» добавить вызов (отдельный тег GTM на этой странице):</li>
+  </ul>
+<pre>&lt;script&gt;
+  mha('lead', 'booking', {external_id: 'НОМЕР_БРОНИ', value: СУММА, phone: 'ТЕЛЕФОН'});
+&lt;/script&gt;</pre>
+  <p class="muted small">Совет: в Google Ads → «Настройки аккаунта» → «Шаблон отслеживания» укажите<br>
+  <code>{lpurl}?utm_source=google&amp;utm_medium=cpc&amp;utm_campaign={campaignid}&amp;utm_term={keyword}</code><br>
+  Тогда кампания определяется мгновенно, даже если gclid ещё не загружен.</p>
+</div>
+
+<div class="card">
+  <h2>API для бронирований и продаж</h2>
+  <p>Если система бронирования может отправлять запросы, она передаёт продажи напрямую:</p>
+<pre>POST {{ base_url }}/api/v1/leads
+X-Api-Key: {{ project.secret_key }}
+Content-Type: application/json
+
+{"external_id": "A123", "kind": "booking", "visitor_id": "значение cookie mha_vid",
+ "phone": "+380...", "value": 1500, "status": "sale"}</pre>
+  <p class="muted small">Ключ секретный, не размещайте его на сайте. Полное описание: <a href="/api/docs">/api/docs</a>.</p>
+  <form method="post" action="/p/{{ project.id }}/rotate-key" onsubmit="return confirm('Старый ключ перестанет работать. Продолжить?')"><button class="danger">Заменить ключ</button></form>
+</div>
+{% endblock %}
